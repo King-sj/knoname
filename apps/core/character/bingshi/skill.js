@@ -27,6 +27,18 @@ const skills = {
 					names.add(name);
 				}
 			});
+			// 使用或打出过的基本牌，技能、转换技视为使用或打出的虚拟牌也算
+			for (const history of ["useCard", "respond"]) {
+				player.checkAllHistory(history, evt => {
+					if (get.type(evt.card) == "basic") {
+						names.add(evt.card.name);
+					}
+				});
+			}
+			// 失去的手牌中的基本牌
+			player.checkAllHistory("lose", evt => {
+				if (evt.hs?.length) names.addArray(evt.hs.filter(card => get.type(card) == "basic").map(card => card.name));
+			});
 			if (names.length) {
 				names.unique();
 				const namex = ["sha", "shan", "tao", "jiu"];
@@ -41,15 +53,8 @@ const skills = {
 		},
 		trigger: { player: ["useCard", "respond"] },
 		filter(event, player) {
-			if (player.getStorage("potwuyi").length >= 4 || !event.cards.length) return false;
-			return (
-				player.hasHistory("lose", evt => {
-					const evtx = evt.relatedEvent || evt.getParent();
-					return evtx == event && (evt.hs || []).containsAll(...event.cards);
-				}) &&
-				!player.getStorage("potwuyi").includes(event.card.name) &&
-				get.type(event.card) == "basic"
-			);
+			if (player.getStorage("potwuyi").length >= 4) return false;
+			return get.type(event.card) == "basic" && !player.getStorage("potwuyi").includes(event.card.name);
 		},
 		async content(event, trigger, player) {
 			player.getHistory("custom").push({ potwuyi_name: trigger.card.name });
@@ -61,15 +66,27 @@ const skills = {
 		},
 		intro: {
 			content(storage, player) {
-				if (!storage?.length) return "当前未使用或打出任何牌名的牌";
-				let str = `当前已使用或打出：${storage.map(name => get.translation(name)).join("、")}`;
+				if (!storage?.length) return "当前没有计入的牌名";
+				let str = `当前已计入：${storage.map(name => get.translation(name)).join("")}`;
 				return str;
 			},
 		},
-		group: ["potwuyi_weijing", "potwuyi_gaoda"],
+		group: ["potwuyi_weijing", "potwuyi_gaoda", "potwuyi_lose"],
 		subSkill: {
 			round: { charlotte: true },
 			weijing_backup: {},
+			lose: {
+				charlotte: true,
+				silent: true,
+				trigger: { player: "loseAfter", global: "loseAsyncAfter" },
+				filter(event, player) {
+					if (player.getStorage("potwuyi").length >= 4) return false;
+					return event.getl?.(player)?.hs?.some(card => get.type(card) == "basic");
+				},
+				async content(event, trigger, player) {
+					get.info("potwuyi").init(player, "potwuyi");
+				},
+			},
 			weijing: {
 				audio: ["potwuyi5.mp3", "potwuyi6.mp3"],
 				enable: "chooseToUse",
